@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>MedFleet Route Optimizer</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.js"></script>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:'Segoe UI',system-ui,sans-serif;background:#0f172a;color:#e2e8f0;min-height:100vh}
+    input,select,textarea{font-family:inherit}
+    ::-webkit-scrollbar{width:5px;height:5px}
+    ::-webkit-scrollbar-track{background:#1e293b}
+    ::-webkit-scrollbar-thumb{background:#334155;border-radius:3px}
+    .leaflet-container{background:#0f172a}
+    .leaflet-tile{filter:brightness(.7)saturate(.6)hue-rotate(195deg)}
+    .leaflet-control-zoom a{background:#1e293b;color:#94a3b8;border-color:#334155}
+    .leaflet-control-zoom a:hover{background:#334155}
+    .leaflet-popup-content-wrapper{background:#1e293b;border:1px solid #334155;border-radius:10px;box-shadow:0 8px 32px rgba(0,0,0,.7)}
+    .leaflet-popup-content{color:#e2e8f0;font-size:12px;margin:10px 14px}
+    .leaflet-popup-tip{background:#1e293b}
+    .leaflet-popup-close-button{color:#64748b!important}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    @keyframes fade-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+    .fade-in{animation:fade-in .25s ease}
+    @media print{.no-print{display:none!important}body{background:#fff;color:#111}}
+  </style>
+</head>
+<body>
+<div id="root">
+  <div style="display:flex;align-items:center;justify-content:center;height:100vh;flex-direction:column;gap:16px">
+    <div style="width:44px;height:44px;border:3px solid #7c3aed;border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite"></div>
+    <div style="color:#7c3aed;font-size:16px;font-weight:600">Loading MedFleet Route Optimizer…</div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════════════
+// CITY COORDINATES — built-in geocoder (no API key needed)
+// ═══════════════════════════════════════════════════════════════════════════════
+const CITY_COORDS = {
+  "new york,ny":[40.7128,-74.0060],"los angeles,ca":[34.0522,-118.2437],
+  "chicago,il":[41.8781,-87.6298],"houston,tx":[29.7604,-95.3698],
+  "phoenix,az":[33.4484,-112.0740],"philadelphia,pa":[39.9526,-75.1652],
+  "san antonio,tx":[29.4241,-98.4936],"san diego,ca":[32.7157,-117.1611],
+  "dallas,tx":[32.7767,-96.7970],"san jose,ca":[37.3382,-121.8863],
+  "austin,tx":[30.2672,-97.7431],"jacksonville,fl":[30.3322,-81.6557],
+  "fort worth,tx":[32.7555,-97.3308],"columbus,oh":[39.9612,-82.9988],
+  "charlotte,nc":[35.2271,-80.8431],"indianapolis,in":[39.7684,-86.1581],
+  "san francisco,ca":[37.7749,-122.4194],"seattle,wa":[47.6062,-122.3321],
+  "denver,co":[39.7392,-104.9903],"washington,dc":[38.9072,-77.0369],
+  "nashville,tn":[36.1627,-86.7816],"oklahoma city,ok":[35.4676,-97.5164],
+  "el paso,tx":[31.7619,-106.4850],"boston,ma":[42.3601,-71.0589],
+  "portland,or":[45.5051,-122.6750],"las vegas,nv":[36.1699,-115.1398],
+  "memphis,tn":[35.1495,-90.0490],"louisville,ky":[38.2527,-85.7585],
+  "baltimore,md":[39.2904,-76.6122],"milwaukee,wi":[43.0389,-87.9065],
+  "albuquerque,nm":[35.0844,-106.6504],"tucson,az":[32.2226,-110.9747],
+  "fresno,ca":[36.7378,-119.7871],"sacramento,ca":[38.5816,-121.4944],
+  "kansas city,mo":[39.0997,-94.5786],"kansas city,ks":[39.1141,-94.6275],
+  "atlanta,ga":[33.7490,-84.3880],"omaha,ne":[41.2565,-95.9345],
+  "colorado springs,co":[38.8339,-104.8214],"raleigh,nc":[35.7796,-78.6382],
+  "minneapolis,mn":[44.9778,-93.2650],"tampa,fl":[27.9506,-82.4572],
+  "new orleans,la":[29.9511,-90.0715],"arlington,tx":[32.7357,-97.1081],
+  "aurora,co":[39.7294,-104.8319],"corpus christi,tx":[27.8006,-97.3964],
+  "riverside,ca":[33.9533,-117.3962],"lexington,ky":[38.0406,-84.5037],
+  "st louis,mo":[38.6270,-90.1994],"st. louis,mo":[38.6270,-90.1994],
+  "pittsburgh,pa":[40.4406,-79.9959],"cincinnati,oh":[39.1031,-84.5120],
+  "greensboro,nc":[36.0726,-79.7920],"orlando,fl":[28.5383,-81.3792],
+  "henderson,nv":[36.0395,-114.9817],"lincoln,ne":[40.8136,-96.7026],
+  "buffalo,ny":[42.8864,-78.8784],"fort wayne,in":[41.1306,-85.1289],
+  "chula vista,ca":[32.6401,-117.0842],"norfolk,va":[36.8508,-76.2859],
+  "st petersburg,fl":[27.7676,-82.6403],"st. petersburg,fl":[27.7676,-82.6403],
+  "laredo,tx":[27.5306,-99.4803],"madison,wi":[43.0731,-89.4012],
+  "durham,nc":[35.9940,-78.8986],"lubbock,tx":[33.5779,-101.8552],
+  "garland,tx":[32.9126,-96.6389],"glendale,az":[33.5387,-112.1860],
+  "hialeah,fl":[25.8576,-80.2781],"reno,nv":[39.5296,-119.8138],
+  "baton rouge,la":[30.4515,-91.1871],"irvine,ca":[33.6846,-117.8265],
+  "scottsdale,az":[33.4942,-111.9261],"fremont,ca":[37.5485,-121.9886],
+  "gilbert,az":[33.3528,-111.7890],"birmingham,al":[33.5186,-86.8104],
+  "rochester,ny":[43.1566,-77.6088],"richmond,va":[37.5407,-77.4360],
+  "spokane,wa":[47.6588,-117.4260],"des moines,ia":[41.5868,-93.6250],
+  "montgomery,al":[32.3792,-86.3077],"modesto,ca":[37.6391,-120.9969],
+  "fayetteville,nc":[35.0527,-78.8784],"tacoma,wa":[47.2529,-122.4443],
+  "akron,oh":[41.0814,-81.5190],"shreveport,la":[32.5252,-93.7502],
+  "knoxville,tn":[35.9606,-83.9207],"chattanooga,tn":[35.0456,-85.3097],
+  "worcester,ma":[42.2626,-71.8023],"mobile,al":[30.6954,-88.0399],
+  "columbia,sc":[34.0007,-81.0348],"little rock,ar":[34.7465,-92.2896],
+  "tempe,az":[33.4255,-111.9400],"providence,ri":[41.8240,-71.4128],
+  "grand rapids,mi":[42.9634,-85.6681],"salt lake city,ut":[40.7608,-111.8910],
+  "tallahassee,fl":[30.4383,-84.2807],"huntsville,al":[34.7304,-86.5861],
+  "glendale,ca":[34.1425,-118.2551],"springfield,mo":[37.2153,-93.2982],
+  "jackson,ms":[32.2988,-90.1848],"amarillo,tx":[35.2220,-101.8313],
+  "peoria,il":[40.6936,-89.5890],"hartford,ct":[41.7658,-72.6851],
+  "fort lauderdale,fl":[26.1224,-80.1373],"miami,fl":[25.7617,-80.1918],
+  "west palm beach,fl":[26.7153,-80.0534],"pensacola,fl":[30.4213,-87.2169],
+  "gainesville,fl":[29.6516,-82.3248],"cape coral,fl":[26.5629,-81.9495],
+  "macon,ga":[32.8407,-83.6324],"savannah,ga":[32.0835,-81.0998],
+  "augusta,ga":[33.4735,-82.0105],"greenville,sc":[34.8526,-82.3940],
+  "charleston,sc":[32.7765,-79.9311],"cary,nc":[35.7915,-78.7811],
+  "syracuse,ny":[43.0481,-76.1474],"albany,ny":[42.6526,-73.7562],
+  "wichita,ks":[37.6872,-97.3301],"sioux falls,sd":[43.5460,-96.7313],
+  "fargo,nd":[46.8772,-96.7898],"cedar rapids,ia":[41.9779,-91.6656],
+  "erie,pa":[42.1292,-80.0851],"allentown,pa":[40.6023,-75.4714],
+  "dayton,oh":[39.7589,-84.1916],"cleveland,oh":[41.4993,-81.6944],
+  "detroit,mi":[42.3314,-83.0458],"lansing,mi":[42.7325,-84.5555],
+  "ann arbor,mi":[42.2808,-83.7430],"green bay,wi":[44.5133,-88.0133],
+  "duluth,mn":[46.7867,-92.1005],"bismarck,nd":[46.8083,-100.7837],
+  "rapid city,sd":[44.0805,-103.2310],"casper,wy":[42.8501,-106.3252],
+  "cheyenne,wy":[41.1400,-104.8202],"billings,mt":[45.7833,-108.5007],
+  "missoula,mt":[46.8721,-113.9940],"boise,id":[43.6150,-116.2023],
+  "provo,ut":[40.2338,-111.6585],"ogden,ut":[41.2230,-111.9738],
+  "flagstaff,az":[35.1983,-111.6513],"eugene,or":[44.0521,-123.0868],
+  "salem,or":[44.9429,-123.0351],"olympia,wa":[47.0379,-122.9007],
+  "yakima,wa":[46.6021,-120.5059],"springfield,il":[39.7817,-89.6501],
+  "rockford,il":[42.2711,-89.0940],"topeka,ks":[39.0489,-95.6780],
+  "newport news,va":[37.0871,-76.4730],"charleston,wv":[38.3498,-81.6326],
+  "columbia,mo":[38.9517,-92.3341],"springfield,ma":[42.1015,-72.5898],
+  "worcester,ma":[42.2626,-71.8023],"yonkers,ny":[40.9312,-73.8988],
+  "bridgeport,ct":[41.1865,-73.1952],"new haven,ct":[41.3083,-72.9279],
+  "stamford,ct":[41.0534,-73.5387],"trenton,nj":[40.2171,-74.7429],
+  "camden,nj":[39.9259,-75.1196],"atlantic city,nj":[39.3643,-74.4229],
+  "wilmington,de":[39.7459,-75.5466],"dover,de":[39.1582,-75.5244],
+  "annapolis,md":[38.9784,-76.4922],"frederick,md":[39.4143,-77.4105],
+  "hagerstown,md":[39.6418,-77.7199],"ocean city,md":[38.3365,-75.0849],
+  "roanoke,va":[37.2710,-79.9414],"lynchburg,va":[37.4138,-79.1422],
+  "charlottesville,va":[38.0293,-78.4767],"williamsburg,va":[37.2707,-76.7075],
+  "asheville,nc":[35.5951,-82.5515],"wilmington,nc":[34.2257,-77.9447],
+  "high point,nc":[35.9557,-80.0053],"concord,nc":[35.4088,-80.5796],
+  "columbia,tn":[35.6151,-87.0353],"clarksville,tn":[36.5298,-87.3595],
+  "murfreesboro,tn":[35.8456,-86.3903],"jackson,tn":[35.6145,-88.8139],
+  "huntington,wv":[38.4193,-82.4452],"parkersburg,wv":[39.2667,-81.5615],
+  "gulfport,ms":[30.3674,-89.0928],"biloxi,ms":[30.3960,-88.8853],
+  "hattiesburg,ms":[31.3271,-89.2903],"meridian,ms":[32.3643,-88.7037],
+  "tuscaloosa,al":[33.2098,-87.5692],"dothan,al":[31.2232,-85.3905],
+  "hoover,al":[33.4054,-86.8113],"decatur,al":[34.6059,-86.9833],
+  "bossier city,la":[32.5160,-93.7321],"lafayette,la":[30.2241,-92.0198],
+  "lake charles,la":[30.2266,-93.2174],"monroe,la":[32.5093,-92.1193],
+  "alexandria,la":[31.3113,-92.4452],"slidell,la":[30.2752,-89.7812],
+  "fort smith,ar":[35.3859,-94.3985],"fayetteville,ar":[36.0822,-94.1719],
+  "springdale,ar":[36.1867,-94.1288],"jonesboro,ar":[35.8423,-90.7043],
+  "tulsa,ok":[36.1540,-95.9928],"norman,ok":[35.2226,-97.4395],
+  "lawton,ok":[34.6086,-98.3909],"broken arrow,ok":[36.0526,-95.7908],
+  "waco,tx":[31.5493,-97.1467],"midland,tx":[31.9973,-102.0779],
+  "odessa,tx":[31.8457,-102.3676],"abilene,tx":[32.4487,-99.7331],
+  "beaumont,tx":[30.0860,-94.1018],"tyler,tx":[32.3513,-95.3011],
+  "killeen,tx":[31.1171,-97.7278],"san marcos,tx":[29.8830,-97.9414],
+  "mcallen,tx":[26.2034,-98.2300],"brownsville,tx":[25.9017,-97.4975],
+  "el paso,tx":[31.7619,-106.4850],"el paso,nm":[31.7619,-106.4850],
+  "pueblo,co":[38.2544,-104.6091],"fort collins,co":[40.5853,-105.0844],
+  "boulder,co":[40.0150,-105.2705],"thornton,co":[39.8680,-104.9719],
+  "arvada,co":[39.8028,-105.0875],"westminster,co":[39.8367,-105.0372],
+  "lakewood,co":[39.7047,-105.0814],"pueblo,co":[38.2544,-104.6091],
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// CONSTANTS
+// ═══════════════════════════════════════════════════════════════════════════════
+const VEHICLE_COLORS = [
+  "#7c3aed","#0891b2","#059669","#d97706","#dc2626","#db2777",
+  "#6366f1","#0d9488","#b45309","#be185d","#1d4ed8","#047857"
+];
+const DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+const SHORT_DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const LS_KEY = "medfleet_routes_v1";
+const MAX_DAILY_MILES = 500;
+const AVG_MPH = 55;
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// UTILITIES
+// ═══════════════════════════════════════════════════════════════════════════════
+function hkm(a,b,c,d){
+  const R=6371,dL=(c-a)*Math.PI/180,dG=(d-b)*Math.PI/180,
+    x=Math.sin(dL/2)**2+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(dG/2)**2;
+  return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
+}
+const toMi = km => km * 0.621371;
+const distMi = (a,b) => toMi(hkm(a[0],a[1],b[0],b[1]));
+const driveHrs = miles => miles / AVG_MPH;
+
+function lookupCity(city, state) {
+  const key = `${city.trim().toLowerCase()},${state.trim().toLowerCase()}`;
+  return CITY_COORDS[key] || null;
+}
+
+function fuzzyLookup(city, state) {
+  const exact = lookupCity(city, state);
+  if (exact) return exact;
+  // Try partial match on city name
+  const stateL = state.trim().toLowerCase();
+  const cityL = city.trim().toLowerCase();
+  for (const [k, v] of Object.entries(CITY_COORDS)) {
+    const [kCity, kState] = k.split(',');
+    if (kState === stateL && kCity.includes(cityL)) return v;
+  }
+  return null;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ROUTE OPTIMIZER — greedy nearest-neighbor with carry-forward positions
+// Respects 500mi/day limit. Returns assignments array.
+// ═══════════════════════════════════════════════════════════════════════════════
+function optimizeWeek(vehicles, events) {
+  // Group events by day
+  const byDay = {};
+  DAYS.forEach((_,i) => { byDay[i] = events.filter(e => e.day === i && e.coords); });
+
+  // Track current position of each vehicle (carry-forward)
+  const positions = vehicles.map(v => ({
+    vehicleId: v.id,
+    lat: v.coords ? v.coords[0] : 39.5,
+    lng: v.coords ? v.coords[1] : -98.35,
+  }));
+
+  const assignments = []; // { eventId, vehicleId, day, miles, feasible }
+
+  DAYS.forEach((_, dayIdx) => {
+    const dayEvents = byDay[dayIdx];
+    if (!dayEvents.length) return;
+
+    // Track miles used today per vehicle
+    const milesUsed = {};
+    vehicles.forEach(v => { milesUsed[v.id] = 0; });
+
+    // Track current position within this day (after each assignment)
+    const dayPositions = {};
+    positions.forEach(p => { dayPositions[p.vehicleId] = [p.lat, p.lng]; });
+
+    // Assign each event to the nearest available vehicle
+    const unassigned = [...dayEvents];
+    const assigned = new Set();
+
+    // For each event, find best vehicle
+    unassigned.forEach(event => {
+      let best = null, bestMiles = Infinity;
+      vehicles.forEach(v => {
+        const pos = dayPositions[v.id];
+        const d = distMi(pos, event.coords);
+        const totalToday = milesUsed[v.id] + d;
+        if (totalToday <= MAX_DAILY_MILES && d < bestMiles) {
+          best = v; bestMiles = d;
+        }
+      });
+      // If no vehicle within limit, assign to absolute nearest (mark infeasible)
+      if (!best) {
+        let fallbackMiles = Infinity;
+        vehicles.forEach(v => {
+          const pos = dayPositions[v.id];
+          const d = distMi(pos, event.coords);
+          if (d < fallbackMiles) { best = v; fallbackMiles = d; }
+        });
+        bestMiles = fallbackMiles;
+      }
+      const feasible = (milesUsed[best.id] + bestMiles) <= MAX_DAILY_MILES;
+      assignments.push({
+        eventId: event.id, vehicleId: best.id, day: dayIdx,
+        miles: Math.round(bestMiles), feasible,
+        driveHrs: driveHrs(bestMiles).toFixed(1),
+        fromCity: dayPositions[best.id] === (vehicles.find(v=>v.id===best.id)?.coords) ? (vehicles.find(v=>v.id===best.id)?.city+', '+(vehicles.find(v=>v.id===best.id)?.state)||'start') : 'prior stop',
+      });
+      milesUsed[best.id] += bestMiles;
+      dayPositions[best.id] = event.coords;
+    });
+
+    // Update carry-forward positions for tomorrow
+    vehicles.forEach(v => {
+      const pos = positions.find(p => p.vehicleId === v.id);
+      if (pos) {
+        pos.lat = dayPositions[v.id][0];
+        pos.lng = dayPositions[v.id][1];
+      }
+    });
+  });
+
+  return assignments;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// PERSISTENCE
+// ═══════════════════════════════════════════════════════════════════════════════
+function save(state) {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch(e) {}
+}
+function load() {
+  try { const r = localStorage.getItem(LS_KEY); return r ? JSON.parse(r) : null; }
+  catch(e) { return null; }
+}
+function exportData(state) {
+  const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `medfleet_routes_${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+function importData(file, cb) {
+  const r = new FileReader();
+  r.onload = e => { try { cb(JSON.parse(e.target.result)); } catch(err) { alert('Invalid file.'); } };
+  r.readAsText(file);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// MAP COMPONENT
+// ═══════════════════════════════════════════════════════════════════════════════
+const FleetMap = React.memo(function FleetMap({vehicles, events, assignments, selectedDay}) {
+  const ref = React.useRef(null);
+  const lm = React.useRef(null);
+  const layers = React.useRef([]);
+
+  React.useEffect(() => {
+    if (!ref.current) return;
+    if (!lm.current) {
+      lm.current = L.map(ref.current, {zoomControl:true, attributionControl:false})
+        .setView([39.5,-98.35], 4);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:18})
+        .addTo(lm.current);
+      L.control.attribution({prefix:'© OpenStreetMap'}).addTo(lm.current);
+    }
+    // Clear old layers
+    layers.current.forEach(l => { try { lm.current.removeLayer(l); } catch(e){} });
+    layers.current = [];
+
+    const dayAssign = assignments.filter(a => a.day === selectedDay);
+
+    // Draw route lines (vehicle position → event, in order)
+    // Group by vehicle, draw lines from last position
+    const vehiclePositions = {};
+    vehicles.forEach(v => {
+      if (v.coords) vehiclePositions[v.id] = [...v.coords];
+    });
+
+    dayAssign.forEach(a => {
+      const event = events.find(e => e.id === a.eventId);
+      const vi = vehicles.findIndex(v => v.id === a.vehicleId);
+      const col = VEHICLE_COLORS[vi % VEHICLE_COLORS.length];
+      const from = vehiclePositions[a.vehicleId];
+      if (event && event.coords && from) {
+        const ln = L.polyline([from, event.coords], {
+          color: col, weight: 2.5, opacity: .8, dashArray: '8,5'
+        }).addTo(lm.current);
+        layers.current.push(ln);
+        vehiclePositions[a.vehicleId] = [...event.coords];
+      }
+    });
+
+    // Draw vehicle markers
+    vehicles.forEach((v, vi) => {
+      if (!v.coords) return;
+      const col = VEHICLE_COLORS[vi % VEHICLE_COLORS.length];
+      const mk = L.marker(v.coords, {
+        icon: L.divIcon({
+          className: '',
+          html: `<div style="width:32px;height:32px;border-radius:8px;background:${col}33;border:2.5px solid ${col};display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:bold;color:${col};box-shadow:0 0 10px ${col}44">${vi+1}</div>`,
+          iconSize:[32,32], iconAnchor:[16,16]
+        })
+      }).addTo(lm.current);
+      mk.bindPopup(`<b style="color:${col}">Vehicle ${vi+1}</b><br><span style="color:#94a3b8;font-size:11px">📍 ${v.city}, ${v.state}</span>`);
+      layers.current.push(mk);
+    });
+
+    // Draw event markers
+    events.filter(e => e.day === selectedDay && e.coords).forEach(ev => {
+      const a = dayAssign.find(x => x.eventId === ev.id);
+      const vi = a ? vehicles.findIndex(v => v.id === a.vehicleId) : -1;
+      const col = vi >= 0 ? VEHICLE_COLORS[vi % VEHICLE_COLORS.length] : '#475569';
+      const mk = L.marker(ev.coords, {
+        icon: L.divIcon({
+          className: '',
+          html: `<div style="width:26px;height:26px;border-radius:50%;background:${col}44;border:2px solid ${col};display:flex;align-items:center;justify-content:center;font-size:11px;box-shadow:0 0 8px ${col}44">📍</div>`,
+          iconSize:[26,26], iconAnchor:[13,13]
+        })
+      }).addTo(lm.current);
+      mk.bindPopup(`<b style="color:${col}">${ev.name || ev.city+', '+ev.state}</b><br><span style="color:#94a3b8;font-size:11px">${ev.city}, ${ev.state}</span>${a?`<br><span style="color:${col};font-size:11px">Vehicle ${vi+1} · ${a.miles}mi</span>`:''}`);
+      layers.current.push(mk);
+    });
+  }, [vehicles, events, assignments, selectedDay]);
+
+  return <div ref={ref} style={{width:'100%',height:'100%'}}/>;
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// MAIN APP
+// ═══════════════════════════════════════════════════════════════════════════════
+function App() {
+  const saved = load();
+
+  // Vehicles: id, name, city, state, coords
+  const [vehicles, setVehicles] = React.useState(saved?.vehicles || Array.from({length:12},(_,i)=>({
+    id:`V${i+1}`, name:`Vehicle ${i+1}`, city:'', state:'', coords:null
+  })));
+
+  // Events: id, name, city, state, day, coords
+  const [events, setEvents] = React.useState(saved?.events || []);
+
+  // Assignments (computed)
+  const [assignments, setAssignments] = React.useState(saved?.assignments || []);
+
+  const [view, setView] = React.useState('map');
+  const [selectedDay, setSelectedDay] = React.useState(0);
+  const [lastSaved, setLastSaved] = React.useState(null);
+  const [optimizing, setOptimizing] = React.useState(false);
+  const [showPrint, setShowPrint] = React.useState(false);
+  const importRef = React.useRef(null);
+
+  // Autosave
+  React.useEffect(() => {
+    save({vehicles, events, assignments});
+    setLastSaved(new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'}));
+  }, [vehicles, events, assignments]);
+
+  // Resolve city coords when city/state changes
+  function resolveVehicle(v) {
+    if (v.city && v.state) {
+      const coords = fuzzyLookup(v.city, v.state);
+      return {...v, coords};
+    }
+    return {...v, coords: null};
+  }
+  function resolveEvent(e) {
+    if (e.city && e.state) {
+      const coords = fuzzyLookup(e.city, e.state);
+      return {...e, coords};
+    }
+    return {...e, coords: null};
+  }
+
+  function updateVehicle(id, field, val) {
+    setVehicles(prev => prev.map(v => {
+      if (v.id !== id) return v;
+      const updated = {...v, [field]: val};
+      return resolveVehicle(updated);
+    }));
+  }
+
+  function addEvent() {
+    const id = `E${Date.now()}`;
+    setEvents(prev => [...prev, {id, name:'', city:'', state:'', day:0, coords:null}]);
+  }
+  function updateEvent(id, field, val) {
+    setEvents(prev => prev.map(e => {
+      if (e.id !== id) return e;
+      const updated = {...e, [field]: val};
+      return resolveEvent(updated);
+    }));
+  }
+  function deleteEvent(id) {
+    setEvents(prev => prev.filter(e => e.id !== id));
+    setAssignments(prev => prev.filter(a => a.eventId !== id));
+  }
+
+  function runOptimize() {
+    setOptimizing(true);
+    setTimeout(() => {
+      const result = optimizeWeek(vehicles, events);
+      setAssignments(result);
+      setOptimizing(false);
+    }, 50);
+  }
+
+  // Stats
+  const dayEvents = events.filter(e => e.day === selectedDay && e.coords);
+  const dayAssign = assignments.filter(a => a.day === selectedDay);
+  const infeasible = dayAssign.filter(a => !a.feasible);
+  const totalMiles = dayAssign.reduce((s,a) => s+a.miles, 0);
+  const unresolvedEvents = events.filter(e => e.city && e.state && !e.coords);
+  const resolvedEvents = events.filter(e => e.coords);
+
+  // ── STYLES ──
+  const S = {
+    card: {background:'#1e293b',border:'1px solid #334155',borderRadius:12,padding:16},
+    input: {width:'100%',background:'#0f172a',border:'1px solid #334155',borderRadius:8,padding:'7px 10px',color:'#e2e8f0',fontSize:13,outline:'none'},
+    btn: (col='#7c3aed') => ({background:col,border:'none',borderRadius:8,padding:'8px 16px',color:'#fff',fontSize:13,fontWeight:600,cursor:'pointer'}),
+    btnSm: (col='#334155') => ({background:col,border:'none',borderRadius:6,padding:'5px 10px',color:'#e2e8f0',fontSize:12,cursor:'pointer'}),
+    label: {fontSize:11,color:'#64748b',display:'block',marginBottom:4,textTransform:'uppercase',letterSpacing:'0.05em'},
+    badge: (col) => ({background:col+'22',border:`1px solid ${col}66`,color:col,borderRadius:20,padding:'2px 8px',fontSize:11,fontWeight:600}),
+    section: {fontSize:11,fontWeight:700,color:'#64748b',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:8},
+  };
+
+  // ── PRINT VIEW ──
+  if (showPrint) {
+    return React.createElement('div', {style:{background:'#fff',color:'#111',padding:24,minHeight:'100vh',fontFamily:'Arial,sans-serif'}},
+      React.createElement('div', {className:'no-print',style:{marginBottom:16,display:'flex',gap:8}},
+        React.createElement('button',{onClick:()=>window.print(),style:{...S.btn('#1e293b')}}, '🖨 Print / Save PDF'),
+        React.createElement('button',{onClick:()=>setShowPrint(false),style:{...S.btn('#475569')}}, '✕ Close')
+      ),
+      React.createElement('h1',{style:{fontSize:20,fontWeight:800,marginBottom:4}},'MedFleet — Weekly Route Schedule'),
+      React.createElement('div',{style:{fontSize:12,color:'#64748b',marginBottom:16}},`Generated ${new Date().toLocaleString()} · ${resolvedEvents.length} events · ${vehicles.filter(v=>v.coords).length} vehicles`),
+      DAYS.map((_,di) => {
+        const dayA = assignments.filter(a=>a.day===di);
+        const dayEv = events.filter(e=>e.day===di&&e.coords);
+        if (!dayEv.length) return null;
+        return React.createElement('div',{key:di,style:{marginBottom:20}},
+          React.createElement('div',{style:{background:'#1e293b',color:'#fff',padding:'6px 12px',borderRadius:6,fontWeight:700,fontSize:13,marginBottom:6}},DAYS[di]),
+          React.createElement('table',{style:{width:'100%',borderCollapse:'collapse',fontSize:11}},
+            React.createElement('thead',null,
+              React.createElement('tr',{style:{background:'#f8fafc'}},
+                ['Event Location','Vehicle','Miles','Drive Time','Status'].map(h=>
+                  React.createElement('th',{key:h,style:{textAlign:'left',padding:'5px 8px',borderBottom:'1px solid #e2e8f0',fontWeight:600}},h)
+                )
+              )
+            ),
+            React.createElement('tbody',null,
+              dayA.map((a,ri) => {
+                const ev=events.find(e=>e.id===a.eventId);
+                const vi=vehicles.findIndex(v=>v.id===a.vehicleId);
+                const col=VEHICLE_COLORS[vi%VEHICLE_COLORS.length];
+                return React.createElement('tr',{key:a.eventId,style:{background:ri%2===0?'#fff':'#f8fafc',borderBottom:'1px solid #e2e8f0'}},
+                  React.createElement('td',{style:{padding:'5px 8px',fontWeight:500}},`${ev?.name||''} ${ev?.city||''}, ${ev?.state||''}`),
+                  React.createElement('td',{style:{padding:'5px 8px',color:col,fontWeight:600}},`Vehicle ${vi+1}`),
+                  React.createElement('td',{style:{padding:'5px 8px',fontFamily:'monospace'}},`${a.miles}mi`),
+                  React.createElement('td',{style:{padding:'5px 8px',fontFamily:'monospace'}},`${a.driveHrs}h`),
+                  React.createElement('td',{style:{padding:'5px 8px',color:a.feasible?'#059669':'#dc2626'}},a.feasible?'✓ OK':'⚠ Exceeds 500mi')
+                );
+              })
+            )
+          )
+        );
+      }),
+      React.createElement('div',{style:{marginTop:16,fontSize:10,color:'#94a3b8',borderTop:'1px solid #e2e8f0',paddingTop:8}},
+        'MedFleet Route Optimizer · Carry-forward positioning · 500mi/day limit · Nearest-neighbor optimization'
+      )
+    );
+  }
+
+  // ── MAIN LAYOUT ──
+  return React.createElement('div', {style:{display:'flex',flexDirection:'column',height:'100vh',overflow:'hidden'}},
+
+    // Header
+    React.createElement('div', {style:{background:'#1e293b',borderBottom:'1px solid #334155',padding:'10px 20px',display:'flex',alignItems:'center',gap:12,flexShrink:0}},
+      React.createElement('div',{style:{width:32,height:32,borderRadius:8,background:'linear-gradient(135deg,#7c3aed,#0891b2)',display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',fontWeight:800,fontSize:14}},'M'),
+      React.createElement('div',null,
+        React.createElement('div',{style:{fontWeight:700,fontSize:15,color:'#e2e8f0',letterSpacing:'-0.02em'}},'MedFleet Route Optimizer'),
+        React.createElement('div',{style:{fontSize:11,color:'#475569'}},`${resolvedEvents.length} events · ${vehicles.filter(v=>v.coords).length}/12 vehicles located · ${assignments.length} assignments`)
+      ),
+      // Tabs
+      React.createElement('div',{style:{display:'flex',gap:4,marginLeft:16}},
+        [['map','🗺 Map & Routes'],['events','📍 Events'],['vehicles','🚐 Vehicles']].map(([id,label])=>
+          React.createElement('button',{key:id,onClick:()=>setView(id),style:{
+            padding:'6px 14px',borderRadius:8,border:'none',fontSize:12,fontWeight:600,cursor:'pointer',
+            background:view===id?'#7c3aed22':' transparent',
+            color:view===id?'#a78bfa':'#64748b',
+            borderBottom:view===id?'2px solid #7c3aed':'2px solid transparent'
+          }},label)
+        )
+      ),
+      React.createElement('div',{style:{marginLeft:'auto',display:'flex',gap:8,alignItems:'center'}},
+        lastSaved&&React.createElement('span',{style:{fontSize:11,color:'#334155'}},`Saved ${lastSaved}`),
+        React.createElement('button',{onClick:()=>setShowPrint(true),style:S.btnSm('#1e3a5f')}, '📋 Print'),
+        React.createElement('button',{onClick:()=>exportData({vehicles,events,assignments}),style:S.btnSm()}, '↓ Export'),
+        React.createElement('button',{onClick:()=>importRef.current?.click(),style:S.btnSm()}, '↑ Import'),
+        React.createElement('input',{ref:importRef,type:'file',accept:'.json',style:{display:'none'},onChange:e=>{
+          if(e.target.files[0])importData(e.target.files[0],data=>{
+            if(data.vehicles)setVehicles(data.vehicles);
+            if(data.events)setEvents(data.events);
+            if(data.assignments)setAssignments(data.assignments);
+          });e.target.value='';
+        }})
+      )
+    ),
+
+    // Body
+    React.createElement('div', {style:{flex:1,overflow:'hidden',display:'flex'}},
+
+      // ── MAP VIEW ──
+      view === 'map' && React.createElement('div',{style:{flex:1,display:'flex',flexDirection:'column',gap:0}},
+        // Day selector + optimize bar
+        React.createElement('div',{style:{background:'#1e293b',borderBottom:'1px solid #334155',padding:'10px 20px',display:'flex',alignItems:'center',gap:8,flexShrink:0}},
+          SHORT_DAYS.map((d,i)=>{
+            const cnt=events.filter(e=>e.day===i&&e.coords).length;
+            return React.createElement('button',{key:d,onClick:()=>setSelectedDay(i),style:{
+              padding:'5px 12px',borderRadius:8,border:'none',cursor:'pointer',fontSize:12,fontWeight:600,position:'relative',
+              background:selectedDay===i?'#7c3aed':'#0f172a',color:selectedDay===i?'#fff':'#475569'
+            }},
+              d, cnt>0&&React.createElement('span',{style:{marginLeft:4,opacity:.7}},`·${cnt}`)
+            );
+          }),
+          React.createElement('div',{style:{marginLeft:12,height:20,width:1,background:'#334155'}}),
+          React.createElement('button',{onClick:runOptimize,disabled:optimizing||!resolvedEvents.length,style:{
+            ...S.btn(optimizing?'#334155':'#7c3aed'),display:'flex',alignItems:'center',gap:6,opacity:!resolvedEvents.length?.5:1
+          }},
+            optimizing&&React.createElement('div',{style:{width:12,height:12,border:'2px solid #a78bfa',borderTopColor:'transparent',borderRadius:'50%',animation:'spin .6s linear infinite'}}),
+            optimizing?'Optimizing…':'⚡ Optimize Routes'
+          ),
+          dayAssign.length>0&&React.createElement('div',{style:{marginLeft:8,display:'flex',gap:12,fontSize:12}},
+            React.createElement('span',{style:{color:'#64748b'}},`${dayAssign.length} assignments`),
+            React.createElement('span',{style:{color:'#7c3aed',fontWeight:600}},`${totalMiles.toLocaleString()}mi total`),
+            infeasible.length>0&&React.createElement('span',{style:{color:'#ef4444'}},`⚠ ${infeasible.length} over 500mi`)
+          )
+        ),
+
+        // Map + sidebar
+        React.createElement('div',{style:{flex:1,display:'flex',overflow:'hidden'}},
+          // Map
+          React.createElement('div',{style:{flex:1}},
+            React.createElement(FleetMap,{vehicles,events,assignments,selectedDay})
+          ),
+          // Sidebar
+          React.createElement('div',{style:{width:300,background:'#0f172a',borderLeft:'1px solid #334155',overflowY:'auto',padding:12,display:'flex',flexDirection:'column',gap:10}},
+            // Day summary
+            React.createElement('div',null,
+              React.createElement('div',{style:S.section},`${DAYS[selectedDay]} — ${dayEvents.length} events`),
+              dayAssign.length===0
+                ?React.createElement('div',{style:{color:'#334155',fontSize:12,textAlign:'center',padding:16}},
+                    resolvedEvents.length?'Click ⚡ Optimize Routes to assign vehicles':'Add events with city & state first'
+                  )
+                :dayAssign.map(a=>{
+                  const ev=events.find(e=>e.id===a.eventId);
+                  const vi=vehicles.findIndex(v=>v.id===a.vehicleId);
+                  const col=VEHICLE_COLORS[vi%VEHICLE_COLORS.length];
+                  return React.createElement('div',{key:a.eventId,style:{...S.card,padding:'10px 12px',marginBottom:6,borderColor:a.feasible?'#334155':'#7f1d1d'}},
+                    React.createElement('div',{style:{display:'flex',alignItems:'center',gap:8,marginBottom:4}},
+                      React.createElement('div',{style:{width:20,height:20,borderRadius:4,background:col,display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',fontSize:10,fontWeight:700}},vi+1),
+                      React.createElement('div',{style:{flex:1}},
+                        React.createElement('div',{style:{fontSize:13,fontWeight:600,color:'#e2e8f0'}},ev?.name||`${ev?.city}, ${ev?.state}`),
+                        React.createElement('div',{style:{fontSize:11,color:'#475569'}},ev?.name?`${ev.city}, ${ev.state}`:'')
+                      )
+                    ),
+                    React.createElement('div',{style:{display:'flex',gap:12,fontSize:11}},
+                      React.createElement('span',{style:{color:col,fontWeight:600}},`Vehicle ${vi+1}`),
+                      React.createElement('span',{style:{color:'#475569',fontFamily:'monospace'}},`${a.miles}mi · ${a.driveHrs}h drive`),
+                      !a.feasible&&React.createElement('span',{style:{color:'#ef4444'}}, '⚠ >500mi')
+                    )
+                  );
+                })
+            ),
+
+            // Vehicle positions for this day
+            React.createElement('div',null,
+              React.createElement('div',{style:S.section},'Vehicle Start Positions'),
+              vehicles.filter(v=>v.coords).map((v,vi)=>{
+                const col=VEHICLE_COLORS[vi%VEHICLE_COLORS.length];
+                // Find where this vehicle ends up after previous day
+                const prevDayAssign=assignments.filter(a=>a.vehicleId===v.id&&a.day<selectedDay);
+                const lastAssign=prevDayAssign[prevDayAssign.length-1];
+                const lastEvent=lastAssign?events.find(e=>e.id===lastAssign.eventId):null;
+                const loc=lastEvent?`${lastEvent.city}, ${lastEvent.state}`:(v.city?`${v.city}, ${v.state}`:'—');
+                return React.createElement('div',{key:v.id,style:{display:'flex',alignItems:'center',gap:8,padding:'5px 0',borderBottom:'1px solid #1e293b'}},
+                  React.createElement('div',{style:{width:18,height:18,borderRadius:4,background:col,display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',fontSize:9,fontWeight:700,flexShrink:0}},vi+1),
+                  React.createElement('div',{style:{fontSize:11,color:'#94a3b8',flex:1}},loc)
+                );
+              })
+            )
+          )
+        )
+      ),
+
+      // ── EVENTS VIEW ──
+      view === 'events' && React.createElement('div',{style:{flex:1,overflowY:'auto',padding:20}},
+        React.createElement('div',{style:{maxWidth:900,margin:'0 auto'}},
+          React.createElement('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:16}},
+            React.createElement('div',null,
+              React.createElement('h2',{style:{fontSize:18,fontWeight:700,color:'#e2e8f0'}},'Events'),
+              React.createElement('div',{style:{fontSize:12,color:'#475569',marginTop:2}},`${events.length} total · ${resolvedEvents.length} resolved · Up to ~20/week recommended`)
+            ),
+            React.createElement('button',{onClick:addEvent,style:S.btn()}, '+ Add Event')
+          ),
+          unresolvedEvents.length>0&&React.createElement('div',{style:{background:'#7c1d1d',border:'1px solid #dc2626',borderRadius:10,padding:'10px 14px',marginBottom:14,fontSize:12,color:'#fca5a5'}},
+            `⚠ ${unresolvedEvents.length} event${unresolvedEvents.length>1?'s':''} could not be located — check city/state spelling: ${unresolvedEvents.map(e=>`${e.city}, ${e.state}`).join(' · ')}`
+          ),
+          // Group events by day
+          DAYS.map((_,di)=>{
+            const dayEvs=events.filter(e=>e.day===di);
+            return React.createElement('div',{key:di,style:{marginBottom:16}},
+              React.createElement('div',{style:{fontSize:12,fontWeight:700,color:'#475569',textTransform:'uppercase',letterSpacing:'0.06em',marginBottom:8,display:'flex',alignItems:'center',gap:8}},
+                DAYS[di],
+                React.createElement('span',{style:{color:'#334155',fontWeight:400}},`${dayEvs.length} events`)
+              ),
+              dayEvs.length===0
+                ?React.createElement('div',{style:{color:'#1e293b',fontSize:12,padding:'8px 0'}}, 'No events — add one above and set day to '+DAYS[di])
+                :React.createElement('div',{style:{display:'flex',flexDirection:'column',gap:8}},
+                  dayEvs.map(ev=>{
+                    const assigned=assignments.find(a=>a.eventId===ev.id);
+                    const vi=assigned?vehicles.findIndex(v=>v.id===assigned.vehicleId):-1;
+                    const col=vi>=0?VEHICLE_COLORS[vi%VEHICLE_COLORS.length]:'#334155';
+                    return React.createElement('div',{key:ev.id,style:{...S.card,display:'grid',gridTemplateColumns:'1fr 1fr 1fr 120px 80px 32px',gap:10,alignItems:'center'}},
+                      React.createElement('div',null,
+                        React.createElement('label',{style:S.label},'Event Name (optional)'),
+                        React.createElement('input',{style:S.input,value:ev.name||'',placeholder:'e.g. Main St Clinic',onChange:e=>updateEvent(ev.id,'name',e.target.value)})
+                      ),
+                      React.createElement('div',null,
+                        React.createElement('label',{style:S.label},'City'),
+                        React.createElement('input',{style:{...S.input,borderColor:ev.city&&!ev.coords?'#dc2626':'#334155'},value:ev.city||'',placeholder:'e.g. Nashville',onChange:e=>updateEvent(ev.id,'city',e.target.value)})
+                      ),
+                      React.createElement('div',null,
+                        React.createElement('label',{style:S.label},'State (2-letter)'),
+                        React.createElement('input',{style:{...S.input,borderColor:ev.state&&!ev.coords?'#dc2626':'#334155'},value:ev.state||'',placeholder:'e.g. TN',maxLength:2,onChange:e=>updateEvent(ev.id,'state',e.target.value.toUpperCase())})
+                      ),
+                      React.createElement('div',null,
+                        React.createElement('label',{style:S.label},'Day'),
+                        React.createElement('select',{style:S.input,value:ev.day,onChange:e=>updateEvent(ev.id,'day',+e.target.value)},
+                          DAYS.map((d,i)=>React.createElement('option',{key:d,value:i},d))
+                        )
+                      ),
+                      React.createElement('div',{style:{textAlign:'center'}},
+                        React.createElement('label',{style:S.label},'Assigned'),
+                        vi>=0
+                          ?React.createElement('span',{style:{...S.badge(col),display:'block'}},`Veh ${vi+1}`)
+                          :React.createElement('span',{style:{color:'#334155',fontSize:11}},ev.coords?'—':'No location')
+                      ),
+                      React.createElement('button',{onClick:()=>deleteEvent(ev.id),style:{background:'none',border:'none',color:'#475569',cursor:'pointer',fontSize:16,padding:4,alignSelf:'flex-end'}}, '✕')
+                    );
+                  })
+                )
+            );
+          })
+        )
+      ),
+
+      // ── VEHICLES VIEW ──
+      view === 'vehicles' && React.createElement('div',{style:{flex:1,overflowY:'auto',padding:20}},
+        React.createElement('div',{style:{maxWidth:900,margin:'0 auto'}},
+          React.createElement('h2',{style:{fontSize:18,fontWeight:700,color:'#e2e8f0',marginBottom:4}},'Vehicles'),
+          React.createElement('div',{style:{fontSize:12,color:'#475569',marginBottom:16}},'Set each vehicle\'s current city & state — the optimizer starts from these positions on Monday and carries forward each day.'),
+          React.createElement('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}},
+            vehicles.map((v,vi)=>{
+              const col=VEHICLE_COLORS[vi%VEHICLE_COLORS.length];
+              return React.createElement('div',{key:v.id,style:{...S.card,display:'flex',gap:12,alignItems:'center'}},
+                React.createElement('div',{style:{width:36,height:36,borderRadius:8,background:col,display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',fontWeight:800,fontSize:16,flexShrink:0}},vi+1),
+                React.createElement('div',{style:{flex:1,display:'grid',gridTemplateColumns:'1fr 80px',gap:8}},
+                  React.createElement('div',null,
+                    React.createElement('label',{style:S.label},'Vehicle Name'),
+                    React.createElement('input',{style:S.input,value:v.name||'',placeholder:`Vehicle ${vi+1}`,onChange:e=>updateVehicle(v.id,'name',e.target.value)})
+                  ),
+                  React.createElement('div',null),
+                  React.createElement('div',null,
+                    React.createElement('label',{style:S.label},'Current City'),
+                    React.createElement('input',{style:{...S.input,borderColor:v.city&&!v.coords?'#dc2626':'#334155'},value:v.city||'',placeholder:'e.g. Atlanta',onChange:e=>updateVehicle(v.id,'city',e.target.value)})
+                  ),
+                  React.createElement('div',null,
+                    React.createElement('label',{style:S.label},'State'),
+                    React.createElement('input',{style:{...S.input,borderColor:v.state&&!v.coords?'#dc2626':'#334155'},value:v.state||'',placeholder:'GA',maxLength:2,onChange:e=>updateVehicle(v.id,'state',e.target.value.toUpperCase())})
+                  )
+                ),
+                React.createElement('div',{style:{fontSize:11,color:v.coords?'#059669':'#475569',flexShrink:0}},
+                  v.coords?'✓ Located':'No location'
+                )
+              );
+            })
+          )
+        )
+      )
+    )
+  );
+}
+
+// Mount
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
+</script>
+</body>
+</html>
